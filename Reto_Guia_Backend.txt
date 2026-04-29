@@ -1,0 +1,235 @@
+GUÍA PASO A PASO PARA EL BACKEND (.NET 8 + PostgreSQL + Docker)
+
+Requisitos previos:
+- Visual Studio 2022+ con carga de trabajo "Desarrollo de ASP.NET y web"
+- Docker Desktop instalado y en ejecución
+- Postman (opcional, para pruebas)
+
+PASO 1: Crear la solución y proyectos con Clean Architecture
+--------------------------------------------------------------
+1. Abrir Visual Studio → Crear nuevo proyecto → "ASP.NET Core Web API" → Nombre: "Ecommerce.API"
+2. En la misma solución, agregar proyectos de tipo "Class Library" para:
+   - Ecommerce.Domain
+   - Ecommerce.Application
+   - Ecommerce.Infrastructure
+3. Estructura final de carpetas:
+   /Ecommerce.sln
+   ├── Ecommerce.API
+   ├── Ecommerce.Domain
+   ├── Ecommerce.Application
+   └── Ecommerce.Infrastructure
+
+PASO 2: Configurar dependencias entre proyectos
+------------------------------------------------
+- Domain: sin dependencias externas
+- Application: referencia a Domain
+- Infrastructure: referencia a Application + Domain
+- API: referencia a Application + Infrastructure
+
+PASO 3: Agregar paquetes NuGet (en cada proyecto según necesidad)
+------------------------------------------------------------------
+- Domain: ninguno especial
+- Application:
+  * FluentValidation.AspNetCore
+  * AutoMapper.Extensions.Microsoft.DependencyInjection
+- Infrastructure:
+  * Npgsql.EntityFrameworkCore.PostgreSQL
+  * Microsoft.EntityFrameworkCore.Tools
+  * BCrypt.Net-Next
+  * Microsoft.AspNetCore.Authentication.JwtBearer
+- API:
+  * Serilog.AspNetCore (opcional)
+  * Swashbuckle.AspNetCore
+
+PASO 4: Crear entidades del dominio (carpeta Entities en Domain)
+-----------------------------------------------------------------
+Según el script DB, crear las clases:
+- Rol, Usuario, Cliente, Categoria, Producto, Carrito, CarritoDetalle, Orden, OrdenDetalle, Auditoria.
+- Usar tipos de datos de C# (int, string, decimal, DateTime, etc.)
+- Agregar propiedades de navegación (virtual ICollection)
+
+Ejemplo para Usuario:
+public class Usuario {
+    public int IdUsuario { get; set; }
+    public string Usuario { get; set; }
+    public string Correo { get; set; }
+    public string ClaveHash { get; set; }
+    public int IdRol { get; set; }
+    public virtual Rol Rol { get; set; }
+    public bool EsActivo { get; set; } = true;
+    public DateTime FeCreacion { get; set; } = DateTime.UtcNow;
+}
+
+PASO 5: Configurar DbContext y conexión a PostgreSQL (Infrastructure)
+----------------------------------------------------------------------
+- Crear clase "EcommerceDbContext" que herede de DbContext.
+- Agregar DbSet<T> para cada entidad.
+- En OnModelCreating, configurar llaves foráneas, restricciones y nombres de tablas (coincidir con script).
+- En API, agregar cadena de conexión en appsettings.json:
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Database=EcommerceDB;Username=postgres;Password=tu_password"
+  }
+- Registrar DbContext en Program.cs (API):
+  builder.Services.AddDbContext<EcommerceDbContext>(options =>
+      options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+PASO 6: Crear DTOs y AutoMapper (Application)
+----------------------------------------------
+- Crear carpeta DTOs (LoginDto, RegisterDto, ProductoDto, CarritoDto, etc.)
+- Crear clase MappingProfile : Profile con CreateMap<Entidad, Dto> y viceversa.
+- Registrar AutoMapper en Program.cs: builder.Services.AddAutoMapper(typeof(Program));
+
+PASO 7: Validaciones con FluentValidation (Application)
+--------------------------------------------------------
+- Crear validadores para cada DTO (ej: LoginValidator, ProductoValidator).
+- Registrar FluentValidation: builder.Services.AddValidatorsFromAssemblyContaining<Program>();
+
+PASO 8: Implementar Repositories o CQRS (Application + Infrastructure)
+-----------------------------------------------------------------------
+- Opción Repository: crear interfaces en Application (IRepository<T>) y su implementación en Infrastructure.
+- Para CQRS: usar MediatR (opcional pero recomendado para senior). Agregar paquete MediatR.
+- Ejemplo base: crear repositorios genéricos y específicos (ProductoRepository, UsuarioRepository, etc.)
+
+PASO 9: Configurar CORS (API)
+-----------------------------
+En Program.cs:
+builder.Services.AddCors(options => {
+    options.AddPolicy("AllowFrontend", policy => {
+        policy.WithOrigins("http://localhost:4200")
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+app.UseCors("AllowFrontend");
+
+PASO 10: Implementar autenticación JWT (Infrastructure + API)
+--------------------------------------------------------------
+1. En appsettings.json agregar:
+   "Jwt": {
+     "Key": "TuClaveSuperSecretaDeAlMenos32Caracteres",
+     "Issuer": "EcommerceAPI",
+     "Audience": "EcommerceFrontend",
+     "ExpiresInMinutes": 60
+   }
+2. Crear servicio JwtGenerator (interfaz en Application, implementación en Infrastructure).
+3. Registrar Authentication en Program.cs:
+   builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+       .AddJwtBearer(options => {
+           options.TokenValidationParameters = new TokenValidationParameters {
+               ValidateIssuer = true, ValidateAudience = true, ValidateLifetime = true,
+               ValidIssuer = builder.Configuration["Jwt:Issuer"],
+               ValidAudience = builder.Configuration["Jwt:Audience"],
+               IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]))
+           };
+       });
+4. Agregar autorización por roles: [Authorize(Roles = "Admin")]
+
+PASO 11: Middlewares obligatorios (API)
+----------------------------------------
+Crear carpetas "Middlewares" en API.
+1. ErrorHandlingMiddleware: captura excepciones, loguea y retorna respuesta estandarizada.
+2. RequestResponseLoggingMiddleware: loguea cada request/response (method, path, status code, tiempo).
+Registrarlos en Program.cs antes de app.UseAuthorization():
+app.UseMiddleware<ErrorHandlingMiddleware>();
+app.UseMiddleware<RequestResponseLoggingMiddleware>();
+
+PASO 12: Controladores de API (API/Controllers)
+------------------------------------------------
+- AuthController (login, registro)
+- ProductosController (listar con filtros/paginación, obtener, crear, actualizar, eliminar) -> solo Admin puede crear/editar
+- CarritoController (agregar, quitar, ver carrito)
+- OrdenController (crear orden a partir del carrito, listar órdenes del cliente)
+- AdminController (dashboard, gestión de inventario, órdenes)
+- Aplicar [Authorize] y [Authorize(Roles = "Admin")] según corresponda.
+
+PASO 13: Paginación, filtros y búsqueda (Application)
+------------------------------------------------------
+- Crear clase genérica PaginatedResult<T> y PaginationParams (PageNumber, PageSize, Filters).
+- En servicios/repositorios, implementar métodos que retornen paginado usando LINQ .Skip().Take().
+
+PASO 14: Logging estructurado (API)
+------------------------------------
+- Opcional: instalar Serilog (Serilog.AspNetCore, Serilog.Sinks.Console, Serilog.Sinks.File).
+- Configurar en Program.cs con .UseSerilog().
+- Al menos usar ILogger<T> en controladores y middlewares.
+
+PASO 15: Dockerizar la base de datos
+-------------------------------------
+- Crear archivo docker-compose.yml en la raíz de la solución con:
+  version: '3.8'
+  services:
+    postgres:
+      image: postgres:15
+      container_name: ecommerce_postgres
+      environment:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: tu_password
+        POSTGRES_DB: EcommerceDB
+      ports:
+        - "5432:5432"
+      volumes:
+        - postgres_data:/var/lib/postgresql/data
+        - ./init.sql:/docker-entrypoint-initdb.d/init.sql   # si quieres ejecutar script automático
+  volumes:
+    postgres_data:
+- Colocar tu script SQL (con CREATE TABLES e índices) como init.sql en la misma carpeta.
+- Ejecutar: docker-compose up -d
+
+PASO 16: Dockerizar la API (backend)
+------------------------------------
+- Agregar Dockerfile al proyecto Ecommerce.API.
+- Ejemplo de Dockerfile:
+  FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+  WORKDIR /app
+  EXPOSE 80
+  FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+  WORKDIR /src
+  COPY ["Ecommerce.API/Ecommerce.API.csproj", "Ecommerce.API/"]
+  COPY ["Ecommerce.Application/Ecommerce.Application.csproj", "Ecommerce.Application/"]
+  ... (copiar todos los proyectos)
+  RUN dotnet restore "Ecommerce.API/Ecommerce.API.csproj"
+  COPY . .
+  WORKDIR "/src/Ecommerce.API"
+  RUN dotnet build -c Release -o /app/build
+  FROM build AS publish
+  RUN dotnet publish -c Release -o /app/publish
+  FROM base AS final
+  WORKDIR /app
+  COPY --from=publish /app/publish .
+  ENTRYPOINT ["dotnet", "Ecommerce.API.dll"]
+- Agregar el servicio backend al docker-compose.yml:
+  backend:
+    build:
+      context: .
+      dockerfile: Ecommerce.API/Dockerfile
+    ports:
+      - "5000:80"
+    depends_on:
+      - postgres
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=EcommerceDB;Username=postgres;Password=tu_password
+- Ejecutar: docker-compose up -d --build
+
+PASO 17: Pruebas de integración con Postman o Swagger
+------------------------------------------------------
+- Acceder a Swagger: http://localhost:5000/swagger
+- Probar endpoints de registro, login, productos, carrito, órdenes.
+- Verificar middlewares (errores, logging, CORS) y autenticación JWT.
+
+PASO 18: Migraciones (si se usa Code First) o ejecución directa del script
+---------------------------------------------------------------------------
+- Si prefieres Code First, usa dotnet ef migrations add InitialCreate, luego dotnet ef database update.
+- Pero como ya tienes script, puedes ejecutarlo manualmente en el contenedor:
+  docker exec -i ecommerce_postgres psql -U postgres -d EcommerceDB < init.sql
+
+PASO 19: Variables de entorno para producción
+----------------------------------------------
+- No hardcodear claves JWT ni contraseñas; usar Secrets de Visual Studio o variables de entorno en docker-compose.
+
+PASO 20: Documentación final
+-----------------------------
+- Asegurar que todos los endpoints tengan XML comments y Swagger los muestre.
+- Incluir en README.md cómo levantar el proyecto con docker-compose.
+
+Nota: Esta guía asume que ya tienes el script SQL con las tablas e índices. Si encuentras errores de conexión, revisa que la cadena de conexión dentro del contenedor use el nombre del servicio "postgres" como host.

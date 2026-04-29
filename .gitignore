@@ -1,0 +1,33 @@
+# Archivos y carpetas a ignorar
+.env
+.env.local
+.env.*.local
+appsettings.Development.json
+
+# Visual Studio
+.vs/
+.vscode/
+bin/
+obj/
+*.user
+*.suo
+*.csproj.user
+*.sln.iml
+
+# Dependencias
+/packages/
+node_modules/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# IDE
+.idea/
+*.swp
+*.swo
+*~

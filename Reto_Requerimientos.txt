@@ -1,0 +1,214 @@
+RETO TÉCNICO SENIOR: E-COMMERCE ESCALABLE
+
+OBJETIVO
+Construir una plataforma de e-commerce fullstack con:
+
+- Frontend: Angular (última versión)
+- Backend: .NET 8 (Web API)
+- Base de datos: PostgreSQL
+- Arquitectura: Clean Architecture / DDD / Hexagonal (opcional)
+- Extras obligatorios: Middleware, CORS, seguridad, performance
+
+
+ALCANCE FUNCIONAL (MVP + NIVEL SENIOR)
+
+MÓDULO CLIENTE
+- Registro / login (JWT)
+- Catálogo de productos (paginado, filtros, búsqueda)
+- Carrito de compras
+- Página "Mi perfil" o Dashboard
+
+MÓDULO ADMIN
+- CRUD de productos
+- Gestión de inventario
+- Visualización de órdenes
+- Dashboard básico (ventas, productos más vendidos)
+
+
+BACKEND (.NET 8)
+
+REQUISITOS TÉCNICOS
+
+1. Arquitectura (Opcional)
+- Separación por capas:
+  * API
+  * Application
+  * Domain
+  * Infrastructure
+- Uso de DTOs + AutoMapper
+- Patrón Repository o CQRS (ideal)
+
+2. Seguridad
+- Autenticación con JWT
+- Autorización por roles (Admin / Cliente)
+- Hash de contraseñas (BCrypt)
+
+3. Middleware (OBLIGATORIO)
+Implementar al menos:
+- Middleware global de manejo de errores
+- Middleware de logging de requests/responses
+
+Ejemplo:
+app.UseMiddleware<ErrorHandlingMiddleware>();
+
+4. CORS (OBLIGATORIO)
+Configurar correctamente:
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend",
+        policy => policy
+            .WithOrigins("http://localhost:4200")
+            .AllowAnyHeader()
+            .AllowAnyMethod());
+});
+
+app.UseCors("AllowFrontend");
+
+5. Buenas prácticas
+- Validaciones con FluentValidation
+- Manejo de excepciones limpio
+- Paginación server-side
+- Logging estructurado (Serilog opcional)
+
+
+FRONTEND (ANGULAR)
+
+REQUISITOS TÉCNICOS
+
+1. Arquitectura (Opcional)
+- Modular (Core, Shared, Features)
+- Lazy loading
+- Servicios bien separados
+
+2. Funcionalidades
+- Login / Register
+- Catálogo con:
+  * Filtros
+  * Búsqueda
+  * Paginación
+- Carrito persistente (localStorage o backend)
+- Checkout
+- Panel admin
+
+3. Manejo de estado
+- RxJS bien aplicado
+- (Opcional) NgRx
+
+4. Interceptores (IMPORTANTE)
+- JWT interceptor
+- Error interceptor
+
+5. UI
+- Bootstrap / Angular Material
+- Responsive
+
+
+MODELO DE DATOS (E-COMMERCE ESTILO BANCA)
+
+SEGURIDAD
+
+Tabla: sc_usuario
+- id_usuario (PK)
+- usuario
+- correo
+- clave_hash
+- id_rol
+- es_activo
+- fe_creacion
+
+Tabla: sc_rol
+- id_rol (PK)
+- nombre
+- descripcion
+
+
+CLIENTES
+
+Tabla: gn_cliente
+- id_cliente (PK)
+- nombres
+- apellidos
+- correo
+- telefono
+- direccion
+- identificacion
+- fe_creacion
+- es_activo
+
+
+PRODUCTOS
+
+Tabla: pr_categoria
+- id_categoria (PK)
+- nombre
+- descripcion
+- es_activo
+
+Tabla: pr_producto
+- id_producto (PK)
+- nombre
+- descripcion
+- precio
+- stock
+- id_categoria (FK)
+- codigo_sku
+- es_activo
+- fe_creacion
+
+
+CARRITO
+
+Tabla: tr_carrito
+- id_carrito (PK)
+- id_cliente (FK)
+- fe_creacion
+- es_activo
+
+Tabla: tr_carrito_detalle
+- id_carrito_detalle (PK)
+- id_carrito (FK)
+- id_producto (FK)
+- cantidad
+- precio_unitario
+
+
+ÓRDENES
+
+Tabla: tr_orden
+- id_orden (PK)
+- codigo_orden
+- id_cliente (FK)
+- total
+- estado
+- fe_orden
+
+Tabla: tr_orden_detalle
+- id_orden_detalle (PK)
+- id_orden (FK)
+- id_producto (FK)
+- cantidad
+- precio_unitario
+- subtotal
+
+
+AUDITORÍA (ESTILO BANCA)
+
+Tabla: gn_auditoria
+- id_auditoria (PK)
+- tabla
+- accion
+- registro_id
+- datos_anteriores
+- datos_nuevos
+- usuario
+- fe_evento
+
+
+RELACIONES CLAVE
+- sc_usuario → sc_rol
+- gn_cliente → tr_carrito
+- gn_cliente → tr_orden
+- pr_producto → pr_categoria
+- tr_orden → tr_orden_detalle
+- tr_carrito → tr_carrito_detalle
